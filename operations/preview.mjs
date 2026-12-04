@@ -1,4 +1,5 @@
 import { permittedPrincipal, publishGate } from '../acl/policy.mjs';
+import { DutyBook } from '../acl/duty.mjs';
 import { retainedDecision } from '../broker/retained.mjs';
 import { reachable, sessionSnapshot } from '../broker/session.mjs';
 import { loadState } from '../broker/state.mjs';
@@ -42,7 +43,7 @@ function reasons(sessions, requirements, deliveries) {
   };
 }
 
-function checkProbe(db, policy, probe) {
+function checkProbe(db, policy, probe, book, at) {
   const broker = policy.brokers.get(probe.broker);
   need(broker, 'unknown_broker', '核验对象代理未登记');
   const cursor = db.cursor(probe.broker);
@@ -60,12 +61,12 @@ function checkProbe(db, policy, probe) {
   if (!retained.allowed) {
     return { id: probe.id, broker: probe.broker, state: 'publish_denied', reason: retained.reason };
   }
-  const deliveries = reachable(state, policy, probe.broker, probe.topic, probe.qos);
+  const deliveries = reachable(state, policy, probe.broker, probe.topic, probe.qos, book, at);
   const plan = requirements(deliveries, probe);
   const stateName = plan.unserved.length || plan.exposed.length ? 'scope_mismatch' : 'meets_expectation';
   return {
     id: probe.id, broker: probe.broker, state: stateName,
-    deliveries, retention: retained.kind, ...reasons(sessionSnapshot(state, policy, probe.broker), plan, deliveries),
+    deliveries, retention: retained.kind, ...reasons(sessionSnapshot(state, policy, probe.broker, book, at), plan, deliveries),
   };
 }
 
@@ -73,6 +74,7 @@ export function evaluatePlan(db, raw, at) {
   object(raw, 'delivery-plan', ['cases']);
   const probes = vector(raw.cases, 'cases', parseProbe, 1, 50, ({ id }) => id);
   const policy = knownPolicy(db, at, at);
-  const results = probes.map((probe) => checkProbe(db, policy, probe)).sort((a, b) => order(a.id, b.id));
+  const book = DutyBook.fromDb(db);
+  const results = probes.map((probe) => checkProbe(db, policy, probe, book, at)).sort((a, b) => order(a.id, b.id));
   return { policy: policy.id, allMatch: results.every(({ state }) => state === 'meets_expectation'), results };
 }

@@ -1,4 +1,4 @@
-import { commands, run } from '../service.mjs';
+import { commands, commandAliases, run } from '../service.mjs';
 import { AuditError, date, fromStdin, need, str } from '../values.mjs';
 
 function argumentsFor(argv) {
@@ -14,8 +14,10 @@ function argumentsFor(argv) {
     if (option === '--db') file = str(argument, 'db', 1024);
     else now = date(argument, 'at');
   }
-  need(i + 1 === argv.length && Object.hasOwn(commands, argv[i]), 'command_unknown', '使用 --help 查看命令');
-  return { file, command: argv[i], now };
+  const command = argv[i];
+  need(i + 1 === argv.length && (Object.hasOwn(commands, command) || Object.hasOwn(commandAliases, command)),
+    'command_unknown', '使用 --help 查看命令');
+  return { file, command, now };
 }
 
 const argv = process.argv.slice(2);

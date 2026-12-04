@@ -1,4 +1,5 @@
 import { compilePolicy } from '../acl/policy.mjs';
+import { DutyBook } from '../acl/duty.mjs';
 import { decide, loadState, saveState } from '../broker/state.mjs';
 import { decode } from '../mqtt/records.mjs';
 import { canonical, hash, id, need, order } from '../values.mjs';
@@ -44,13 +45,14 @@ function drain(db, broker, original, receipt) {
   const state = loadState(original.body);
   const applied = [];
   const policies = new Map();
+  const duties = DutyBook.fromDb(db);
   for (let next = db.frame(broker, last + 1); next; next = db.frame(broker, last + 1)) {
     let selected = policies.get(next.policy);
     if (!selected) {
       selected = compilePolicy(db.policy(next.policy));
       policies.set(next.policy, selected);
     }
-    const outcome = decide(state, selected, broker, next.body);
+    const outcome = decide(state, selected, broker, next.body, duties);
     db.applyFrame(broker, next.offset, receipt, outcome);
     applied.push({ offset: next.offset, policy: next.policy, ...outcome });
     last = next.offset;

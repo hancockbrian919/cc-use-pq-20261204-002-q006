@@ -1,6 +1,7 @@
 import { enumValue, hash, hex, integer, iso, need, object } from '../values.mjs';
 
-export const operations = ['initialize', 'capture', 'propose', 'review', 'open-case', 'resolve-case'];
+export const operations = ['initialize', 'capture', 'propose', 'review', 'open-case', 'resolve-case',
+  'duty-grant', 'duty-end'];
 
 function anchorMatches(db, raw) {
   object(raw, 'anchor', ['sequence', 'digest']);
@@ -24,6 +25,12 @@ function details(event) {
       return { broker: body.evidence.broker, offset: body.evidence.offset };
     case 'resolve-case':
       return { decision: body.raw.decision, confirmed: body.confirmed };
+    case 'duty-grant':
+      return { grant: body.raw.id, principal: body.raw.principal, broker: body.raw.broker,
+        purpose: body.raw.purpose, approval: body.raw.approval.id };
+    case 'duty-end':
+      return { grant: body.raw.id, operator: body.raw.operator,
+        endedAt: body.raw.endedAt ?? null, handoverTo: body.raw.handoverTo ?? null };
     default:
       return {};
   }

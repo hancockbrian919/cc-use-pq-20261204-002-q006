@@ -1,7 +1,7 @@
 import { permittedPrincipal, publishGate } from '../acl/policy.mjs';
 import { order } from '../values.mjs';
 import { applyRetained, retainedDecision } from './retained.mjs';
-import { reachable, subscribe, unsubscribe } from './session.mjs';
+import { deliveryAuthorities, reachable, subscribe, unsubscribe } from './session.mjs';
 
 export function loadState(stored) {
   const raw = stored ?? { sessions: [], retained: [], seen: [] };
@@ -46,7 +46,7 @@ function compareDeliveries(expected, observed) {
   return { observed: 'present', unexpected, omitted, qosMismatch };
 }
 
-function publish(state, policy, broker, account, event) {
+function publish(state, policy, broker, account, event, book) {
   const data = event.data;
   const authorization = publishGate(account, data.topic, data.qos, data.retain);
   if (!authorization.allowed) {
@@ -58,13 +58,14 @@ function publish(state, policy, broker, account, event) {
     return { state: 'denied', reason: retention.reason, deliveries: [],
       comparison: compareDeliveries([], data.observed) };
   }
-  const deliveries = reachable(state, policy, broker.id, data.topic, data.qos);
+  const deliveries = reachable(state, policy, broker.id, data.topic, data.qos, book, event.at);
+  const authorities = deliveryAuthorities(state, policy, broker.id, data.topic, book, event.at);
   applyRetained(state.retained, account, event, retention);
-  return { state: 'accepted', deliveries, retention: retention.kind,
+  return { state: 'accepted', deliveries, authorities, retention: retention.kind,
     comparison: compareDeliveries(deliveries, data.observed) };
 }
 
-export function decide(state, policy, brokerId, event) {
+export function decide(state, policy, brokerId, event, book = null) {
   const broker = policy.brokers.get(brokerId);
   if (!broker) return { state: 'denied', reason: 'retired_broker' };
   const data = event.data;
@@ -80,11 +81,11 @@ export function decide(state, policy, brokerId, event) {
       state.sessions.delete(session.id);
       return { state: 'accepted', principal: session.principal, cause: data.cause };
     case 'subscribe':
-      return subscribe(state, policy, brokerId, session, account, data.entries);
+      return subscribe(state, policy, brokerId, session, account, data.entries, book, event.at);
     case 'unsubscribe':
       return unsubscribe(session, data.filters);
     case 'publish':
-      return publish(state, policy, broker, account, event);
+      return publish(state, policy, broker, account, event, book);
     default:
       throw new TypeError('unknown event kind');
   }

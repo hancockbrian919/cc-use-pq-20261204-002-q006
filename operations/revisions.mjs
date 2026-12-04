@@ -1,4 +1,5 @@
 import { brokerDiff, compilePolicy } from '../acl/policy.mjs';
+import { DutyBook } from '../acl/duty.mjs';
 import { knownPolicy } from '../ledger/ingest.mjs';
 import { sessionSnapshot } from '../broker/session.mjs';
 import { loadState } from '../broker/state.mjs';
@@ -27,9 +28,9 @@ function retentionChanges(state, existing, candidate, broker) {
   };
 }
 
-function sessionChanges(state, existing, candidate, broker) {
-  const before = sessionSnapshot(state, existing, broker);
-  const after = sessionSnapshot(state, candidate, broker);
+function sessionChanges(state, existing, candidate, broker, book, at) {
+  const before = sessionSnapshot(state, existing, broker, book, at);
+  const after = sessionSnapshot(state, candidate, broker, book, at);
   const result = [];
   for (const [i, current] of before.entries()) {
     const next = after[i];
@@ -46,13 +47,14 @@ function sessionChanges(state, existing, candidate, broker) {
   return result;
 }
 
-export function policyImpact(db, old, next) {
+export function policyImpact(db, old, next, at = 0) {
+  const book = DutyBook.fromDb(db);
   const brokers = brokerDiff(old, next).map((change) => {
     const cursor = db.cursor(change.broker);
     const state = loadState(cursor.body);
     return {
       ...change, through: cursor.floor, pending: db.pending(change.broker, 1501).map(({ offset }) => offset),
-      sessions: sessionChanges(state, old, next, change.broker),
+      sessions: sessionChanges(state, old, next, change.broker, book, at),
       retained: retentionChanges(state, old, next, change.broker),
     };
   });
@@ -66,7 +68,7 @@ export function propose(db, raw, at) {
   id(raw.expected, 'expected');
   need(!db.get('propose', raw.id), 'proposal_exists', '该提案已登记');
   const { existing, candidate } = candidateAt(db, raw, at);
-  const impact = policyImpact(db, existing, candidate);
+  const impact = policyImpact(db, existing, candidate, at);
   const digest = hash(impact);
   const event = db.append('propose', raw.id, at, { raw, impact, digest });
   return { sequence: event.seq, id: raw.id, digest, impact };
@@ -85,7 +87,7 @@ export function review(db, raw, at) {
   let revision = null;
   if (raw.decision === 'approve') {
     const { existing, candidate } = candidateAt(db, proposal.body.raw, at);
-    const impact = policyImpact(db, existing, candidate);
+    const impact = policyImpact(db, existing, candidate, at);
     need(hash(impact) === raw.digest, 'changed_impact', '现行会话、留存或待处理序号已变化，需重新预览');
     revision = candidate;
   }

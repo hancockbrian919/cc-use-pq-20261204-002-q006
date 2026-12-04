@@ -2,6 +2,7 @@ import { knownPolicy } from '../ledger/ingest.mjs';
 import { loadState } from '../broker/state.mjs';
 import { visibleRetained } from '../broker/retained.mjs';
 import { sessionSnapshot } from '../broker/session.mjs';
+import { DutyBook } from '../acl/duty.mjs';
 import { filter, matches } from '../mqtt/topics.mjs';
 import { id, integer, iso, need, object, order } from '../values.mjs';
 
@@ -35,7 +36,8 @@ export function retainedUsage(db, raw, at) {
   const state = loadState(cursor.body);
   const checked = visibleRetained(state.retained, policy, broker);
   const suppressed = new Map(checked.held.map((item) => [item.topic, item.reason]));
-  const sessions = sessionSnapshot(state, policy, broker);
+  const book = DutyBook.fromDb(db);
+  const sessions = sessionSnapshot(state, policy, broker, book, at);
   const candidates = [...state.retained.values()].filter(({ topic }) => topic > after && (!requested || matches(requested, topic)))
     .sort((a, b) => order(a.topic, b.topic));
   const items = candidates.slice(0, limit).map((record) => {

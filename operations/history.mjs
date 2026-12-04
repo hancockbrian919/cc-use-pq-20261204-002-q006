@@ -38,7 +38,7 @@ export function brokerHistory(db, raw, at, replay) {
   const sequence = replayUntil(db, replay, asOf);
   const result = replay.read((snapshot) => {
     const policy = knownPolicy(snapshot, asOf, asOf);
-    return { policy: policy.id, result: brokerView(snapshot, policy, broker), anchor: snapshot.anchor() };
+    return { policy: policy.id, result: brokerView(snapshot, policy, broker, asOf), anchor: snapshot.anchor() };
   });
   return { ...result, asOf: iso(asOf), observedOperations: sequence };
 }

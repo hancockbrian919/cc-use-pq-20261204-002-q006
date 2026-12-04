@@ -5,5 +5,6 @@
   "type": "module",
   "engines": {"node": "22.23.4"},
   "scripts": {"test": "node --disable-warning=ExperimentalWarning --test", "build": "node scripts/check.mjs",
-    "acceptance": "node --disable-warning=ExperimentalWarning examples/acceptance.mjs"}
+    "acceptance": "node --disable-warning=ExperimentalWarning examples/acceptance.mjs",
+    "duty": "node --disable-warning=ExperimentalWarning examples/duty-handover.mjs"}
 }

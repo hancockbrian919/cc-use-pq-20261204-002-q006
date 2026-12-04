@@ -70,3 +70,45 @@ export function established() {
     sub(5, 'operator', [subscription('shed/+/alarm')]),
   ];
 }
+
+// q006 scenario: one borrowed technician `lin` keeps a permanent (long-term)
+// subscription to depot temperature topics while a separate time-boxed duty
+// approval covers the assigned depot's alarm purpose. `chen` is the next shift.
+export const dutyAlarm = 'shed/a/alarm';
+export const dutyTemp = 'shed/a/temp';
+export const dutyOtherAlarm = 'shed/b/alarm';
+export const dutyGrantId = 'duty-lin-east-a';
+
+export function dutyPolicy(id = 'duty-base', starts = 0) {
+  return {
+    id, effectiveFrom: time(starts),
+    brokers: [
+      { id: east, collectors: ['field-east', 'regional'], maxSessions: 10, maxRetained: 10 },
+      { id: west, collectors: ['field-west', 'regional'], maxSessions: 10, maxRetained: 10 },
+    ],
+    principals: [
+      { id: 'sensor', brokers: [east], maxFilters: 6, publish: grant(['shed/a/#'], [], true), subscribe: grant() },
+      { id: 'lin', brokers: [east], maxFilters: 6, publish: grant(),
+        subscribe: grant(['shed/+/temp'], [], false, 1) },
+      { id: 'chen', brokers: [east], maxFilters: 6, publish: grant(),
+        subscribe: grant(['shed/+/temp'], [], false, 1) },
+    ],
+  };
+}
+
+export function dutyGrantRequest(overrides = {}) {
+  return {
+    id: dutyGrantId,
+    operator: 'coop-desk',
+    principal: 'lin',
+    broker: east,
+    purpose: 'a-depot-temperature-alarm',
+    filters: [dutyAlarm],
+    maxQos: 1,
+    retained: false,
+    validFrom: time(100),
+    validTo: time(400),
+    approval: { id: 'approval-q006-1', operator: 'coop-manager', note: '合作社借调值班批准' },
+    ...overrides,
+  };
+}
